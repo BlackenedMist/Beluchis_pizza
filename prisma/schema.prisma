@@ -197,6 +197,7 @@ model Order {
   deliveryLng     Float?
   deliveryAddress String?
   deliveryDistance Float?
+  addressLabel     String?
   deliveryFee      Int          @default(0)
   tipAmount        Int          @default(0)
   deliveryStatus   String?
