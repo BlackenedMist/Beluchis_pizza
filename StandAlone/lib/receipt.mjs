@@ -154,6 +154,12 @@ export function buildReceipt(order) {
         for (const extra of JSON.parse(item.extras)) {
           const label = extraLabel(extra);
           if (label) segs.push({ text: `   + ${label}`, bold: extra && extra.free === true });
+          if (extra && Array.isArray(extra.extras)) {
+            for (const nested of extra.extras) {
+              const nestedLabel = extraLabel(nested);
+              if (nestedLabel) segs.push({ text: `      - ${nestedLabel}` });
+            }
+          }
         }
       } catch { /* ignore */ }
     }

@@ -2941,7 +2941,10 @@ app.post(
     for (const line of items) {
       // Bundle/special line — validated active.
       if (line.specialId != null) {
-        const special = await prisma.special.findUnique({ where: { id: Number(line.specialId) } });
+        const special = await prisma.special.findUnique({
+          where: { id: Number(line.specialId) },
+          include: { items: { include: { item: true }, orderBy: { id: "asc" } } },
+        });
         if (!special) return res.status(400).json({ error: `special ${line.specialId} not found` });
         if (!special.isActive) return res.status(400).json({ error: `special ${special.id} is not active` });
         if (special.collectionOnly && wantsDelivery) blockedCollectionSpecials.push(special.name);
@@ -3105,13 +3108,31 @@ app.post(
         }
 
         const quantity = Math.max(1, Number(line.quantity) || 1);
+        const specialItems = Array.isArray(special.items) ? special.items : [];
+        const picks = specialItems.flatMap((si) => {
+          const baseName = si.item?.name || `Item #${si.itemId}`;
+          const label = `${baseName}${si.sizeLabel ? ` (${si.sizeLabel})` : ""}`;
+          const qty = Math.max(1, Number(si.quantity) || 1);
+          const entries = [];
+          for (let n = 0; n < qty; n++) {
+            const entry = { name: label, sizeLabel: si.sizeLabel || null, paid: true, free: false };
+            if (si.extras) {
+              try {
+                const parsed = JSON.parse(si.extras);
+                if (Array.isArray(parsed) && parsed.length) entry.extras = parsed;
+              } catch { /* ignore */ }
+            }
+            entries.push(entry);
+          }
+          return entries;
+        });
         rows.push({
           itemId: null,
           itemName: special.name,
           sizeLabel: null,
           unitPrice: special.price,
           quantity,
-          extras: null,
+          extras: picks.length ? JSON.stringify(picks) : null,
           total: special.price * quantity,
         });
         continue;
@@ -3467,6 +3488,7 @@ app.post(
           deliveryLat: lat != null ? Number(lat) : null,
           deliveryLng: lng != null ? Number(lng) : null,
           deliveryAddress: resolvedDeliveryAddress,
+          addressLabel: resolvedAddressLabel,
           deliveryDistance: delivery.distanceKm,
           deliveryFee,
           tipAmount,

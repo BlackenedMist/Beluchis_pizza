@@ -80,12 +80,15 @@ export class Upstream {
 
   async fetchOrders() {
     if (!this.cookie) await this.login();
-    return this.request('/api/orders', { method: 'GET' });
+    // Day-scoped: the server resets daily order numbers at midnight (CAT).
+    // Fetching only today's orders bounds the queue and prevents cross-day
+    // reprints when the seen window rolls over.
+    return this.request('/api/orders?today=1', { method: 'GET' });
   }
 
   // Public shop hours/status used to pace polling when the shop is closed.
   // No session needed; a 401 here still triggers a normal login+retry.
   async fetchShopStatus() {
-    return this.request('/api/shop/config', { method: 'GET' });
+    return this.request('/api/shop/status', { method: 'GET' });
   }
 }

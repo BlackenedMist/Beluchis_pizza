@@ -3,10 +3,11 @@ import { send } from './printer.mjs';
 import { buildReceipt, segsToText } from './receipt.mjs';
 import { flush, seed } from './store.mjs';
 
-const State = seed('state', { seen: [], log: [], bootstrapped: false, lastPoll: null, lastError: null });
+const State = seed('state', { seen: [], log: [], bootstrapped: false, lastPoll: null, lastError: null, dayKey: null });
 const Shop = seed('shop', { open: null, openTime: null, closeTime: null, onlineEnabled: null, forceOpen: null, at: null, error: null });
 
 const clampClosed = (n) => Math.min(86400, Math.max(300, Number(n) || 1800));
+const todayKeySA = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' });
 
 export class Poller {
   constructor() {
@@ -139,6 +140,20 @@ export class Poller {
   async poll() {
     if (this.inFlight) return { skipped: true };
     if (!this.settings.sourceBaseUrl) return { skipped: true, error: 'no source url' };
+
+    // The server resets daily order numbers at midnight (CAT). Reset our
+    // seen-state on day rollover so yesterday's IDs can never be reprinted and
+    // so a new day's order #1 is not confused with yesterday's.
+    const today = todayKeySA();
+    if (State.dayKey !== today) {
+      State.seen = [];
+      State.bootstrapped = false;
+      State.dayKey = today;
+      State.lastError = null;
+      flush('state');
+      console.log(`[bridge] new day ${today} - reset seen state`);
+    }
+
     this.inFlight = true;
     const t0 = Date.now();
     try {
